@@ -1,4 +1,4 @@
-import { React, T } from './runtime.js';
+import { React, T } from '../shared/runtime.js';
 
 const h = React.createElement;
 

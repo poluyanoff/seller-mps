@@ -1,7 +1,7 @@
 import { React, T } from './runtime.js';
 import './home.css';
 import { CHART, DAYS, PRODUCTS_BEST, PRODUCTS_WORST, PRODUCTS_BEST_REV, PRODUCTS_WORST_REV, ABC_REVENUE } from './data.js';
-import promoBg from '../assets/home/promo-bg.png';
+import promoBg from '../../assets/home/promo-bg.png';
 
 const h = React.createElement;
 
@@ -253,31 +253,84 @@ function TeaserOverlay({ onMore }) {
       h(T.Button, { size: 'l', onClick: onMore }, ign('Подробнее'))));
 }
 
-/* Бейдж «mpstats подключен» с тултипом (макет 8641:378518): после закрытия итогового экрана,
-   закрывается кликом вне тултипа и кнопкой «К тарифам» */
-function ConnectedBadge({ tipOpen, onTipClose }) {
+/* Блок «Начало работы» (макеты 1527:88689, 1210:121349, 1210:121450, 1210:121386, 1841:93838, 1841:93777).
+   Шесть состояний (переключаются в DialKit): добавьте магазин · подключаем магазин · добавьте себестоимость ·
+   ошибка магазина · ошибка себестоимости (все товары) · ошибка себестоимости (некоторые товары). */
+const STATUS_AVATAR = (icon, bg, color) => h(T.Avatar, { icon, size: 'small', background: bg, color });
+const ONB_INFO = STATUS_AVATAR('medium/icon-shop-window', 'status-info-pale', 'status-info');
+const ONB_LOCK = STATUS_AVATAR('medium/lock', 'status-neutral-pale', 'text-tertiary');
+
+function Onboarding({ step }) {
+  const row = props => h(T.Cell, Object.assign({ size: 'l' }, props));
+  if (step === 'costErrorAll' || step === 'costErrorSome') {
+    const some = step === 'costErrorSome';
+    return h(T.CardLarge, { appearance: 'elevated', platform: 'desktop',
+      footer: some
+        ? h(React.Fragment, null,
+          h(T.Button, { appearance: 'secondary', size: 'm' }, 'Скачать файл'),
+          h(T.Button, { appearance: 'secondary', size: 'm', style: { flex: 1 } }, 'К загрузке'))
+        : h(T.Button, { appearance: 'secondary', size: 'm', block: true }, 'К загрузке себестоимости') },
+      row({ title: some ? 'Не получилось добавить себестоимость некоторых товаров' : 'Не получилось добавить себестоимость',
+        description: some ? 'Подробности в файле. Исправьте ошибки и загрузите файл снова' : 'Попробуйте снова',
+        avatar: STATUS_AVATAR('medium/alert', 'status-negative-pale', 'status-negative') }));
+  }
+  let first;
+  let second;
+  if (step === 'add') {
+    first = row({ title: 'Добавьте магазин', avatar: ONB_INFO, disclosure: true, onClick: () => {} });
+    second = row({ title: h('span', { style: { color: 'var(--tui-text-tertiary)' } }, 'Добавьте себестоимость'), avatar: ONB_LOCK });
+  } else if (step === 'connecting') {
+    first = row({ title: 'Подключаем магазин', description: 'Это займет не больше 5 минут', avatar: STATUS_AVATAR('medium/clock', 'status-neutral-pale', 'text-tertiary') });
+    second = row({ title: h('span', { style: { color: 'var(--tui-text-tertiary)' } }, 'Добавьте себестоимость'), avatar: ONB_LOCK });
+  } else if (step === 'shopError') {
+    first = row({ title: 'Не получилось добавить магазин', avatar: STATUS_AVATAR('medium/alert', 'status-negative-pale', 'status-negative'), disclosure: true, onClick: () => {} });
+    second = row({ title: h('span', { style: { color: 'var(--tui-text-tertiary)' } }, 'Добавьте себестоимость'), avatar: ONB_LOCK });
+  } else {
+    first = row({ title: 'Магазин добавлен', avatar: STATUS_AVATAR('medium/check', 'status-positive-pale', 'status-positive') });
+    second = row({ title: 'Добавьте себестоимость', avatar: STATUS_AVATAR('medium/two-coins', 'status-info-pale', 'status-info'), disclosure: true, onClick: () => {} });
+  }
+  return h(T.CardLarge, { appearance: 'elevated', platform: 'desktop', title: 'Начало работы' }, first, second);
+}
+
+/* Бейдж подписки с тултипом. Макеты: не подключено — 1147:93620, подключено — 1139:104256.
+   Тултип открывается по наведению на бейдж (и остаётся, пока курсор над ним) и ведёт «К тарифам» на страницу тарифов.
+   После закрытия итогового экрана воронки тултип подключённого бейджа открыт сам (макет 8641:378391)
+   и закрывается кликом вне него или кнопкой. */
+function SubscriptionBadge({ connected, tipOpen, onTipClose, onTariffs }) {
   const ref = React.useRef(null);
+  const [hover, setHover] = React.useState(false);
+  const timer = React.useRef(null);
+  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 150); };
+  const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(false), 150); };
+  React.useEffect(() => () => clearTimeout(timer.current), []);
   React.useEffect(() => {
     if (!tipOpen) return undefined;
     const onDown = e => { if (ref.current && !ref.current.contains(e.target)) onTipClose && onTipClose(); };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [tipOpen]);
-  return h('div', { ref, style: { position: 'relative', display: 'inline-block' } },
-    h(T.Badge, { appearance: 'positive-pale', size: 'x-large', dot: true }, 'mpstats подключен'),
-    tipOpen && h('div', { className: 'proto-tip', role: 'presentation' },
-      h(T.Tooltip, { position: 'top-right', width: 240, text: nb('15 февраля спишем 6 495 ₽ за месяц'),
-        action: { label: 'К тарифам', onClick: onTipClose } })));
+  const fresh = connected && tipOpen;
+  const text = fresh ? nb('15 февраля спишем 6 495 ₽ за месяц') : connected ? 'Подписка активна. Следующее списание\u00a0— 23\u00a0октября' : 'Нет активных подписок';
+  const open = fresh || hover;
+  const go = () => { onTipClose && onTipClose(); onTariffs && onTariffs(); };
+  return h('div', { ref, onMouseEnter: enter, onMouseLeave: leave, style: { position: 'relative', display: 'inline-block' } },
+    connected
+      ? h(T.Badge, { appearance: 'positive-pale', size: 'x-large', dot: true }, 'MPSTATS подключен')
+      : h(T.Badge, { appearance: 'neutral-pale', size: 'x-large', dot: true }, 'MPSTATS не подключен'),
+    open && h('div', { className: 'proto-tip', role: 'presentation' },
+      h(T.Tooltip, { position: 'top-right', width: 240, text, action: { label: 'К тарифам', onClick: go } })));
 }
 
 /* Главная Т-Бизнеса. connected — подписка оформлена: меняется бейдж и пропадают промо-блоки.
    open(ctx) — открыть лендинг; ctx подсказывает, с какого виджета пришли. */
-export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }) {
+export function Home({ demo = true, tokenExpired = false, onboarding = 'add', connected, open, toast, tipOpen, onTipClose, onAllTools, onTariffs }) {
   const openService = () => window.open('https://mpstats.io/login', '_blank', 'noopener,noreferrer');
   const go = ctx => () => open(ctx);
   const [abcTab, setAbcTab] = React.useState(0);
   const [ratingTab, setRatingTab] = React.useState(0);
-  const card = (props, ...kids) => h(T.CardLarge, Object.assign({ appearance: 'elevated', hover: '', platform: 'desktop' }, props, props.ctx ? { onClick: connected ? openService : go(props.ctx), className: props.disclosure ? 'proto-widget' : undefined } : null), ...kids);
+  /* Шильдик «Демо» в шапке виджетов (макет 781:86832): Badge medium, info-pale */
+  const demoBadge = demo ? h(T.Badge, { appearance: 'info-pale', size: 'medium' }, 'Демо') : undefined;
+  const card = ({ badge, ...props }, ...kids) => h(T.CardLarge, Object.assign({ appearance: 'elevated', hover: '', platform: 'desktop' }, badge ? { accessory: demoBadge } : null, props, props.ctx ? { onClick: connected ? openService : go(props.ctx), className: props.disclosure ? 'proto-widget' : undefined } : null), ...kids);
   const pad = (n, node) => h('div', { style: { paddingTop: n } }, node);
   /* Виджет-вход: вся карточка — зона клика (палец), заголовок синеет, шеврон уезжает вправо (см. home.css).
      После подключения виджеты перестают быть кликабельными. */
@@ -286,7 +339,7 @@ export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }
   const row = (...c) => h('div', { style: { display: 'flex', gap: 12 } }, ...c);
 
   const main = [
-    clickable('summary', card({ key: 'sum', title: 'Сводка', ctx: 'summary' },
+    clickable('summary', card({ key: 'sum', title: 'Сводка', badge: true, ctx: 'summary' },
       h(Bars),
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
         row(
@@ -306,13 +359,13 @@ export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }
       footer: h(T.Button, { appearance: 'primary-grayscale-on-dark', size: 'm', onClick: go('summary') }, ign('Подробнее')) }),
 
     h('div', { key: 'row', style: { display: 'flex', gap: 32, alignItems: 'flex-start' } },
-      clickable('ads', card({ title: 'Реклама', ...nav, ctx: 'ads', style: { width: '100%' } },
+      clickable('ads', card({ title: 'Реклама', badge: true, ...nav, ctx: 'ads', style: { width: '100%' } },
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
           h(Ring, { value: 0.15, color: 'var(--tui-categorical-09)', big: '15%', label: 'ДРР', delta: '−2,3 п.п.' }),
           row(
             h(Metric, { value: nb('25 487 ₽'), label: 'Расходы на рекламу', delta: '−10%', hint: false, gap: 60 }),
             h(Metric, { value: nb('0,34 ₽'), label: 'CPC', delta: '+15%', tone: 'bad' })))), true),
-      clickable('stock', card({ title: 'Остатки', ...nav, ctx: 'stock', style: { width: '100%' } },
+      clickable('stock', card({ title: 'Остатки', badge: true, ...nav, ctx: 'stock', style: { width: '100%' } },
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
           h(Ring, { value: 0.89, color: 'var(--tui-status-positive)', big: '89%', label: 'Локализация', delta: '−3 п.п.', tone: 'bad' }),
           h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
@@ -321,10 +374,10 @@ export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }
               h(Metric, { value: ign('454 арт.'), label: 'На складах', sub: nb('234 465 ₽'), hint: false }),
               h(Metric, { value: ign('33 арт.'), label: 'К поставке', sub: nb('34 465 ₽') }))))), true)),
 
-    clickable('abc', card({ key: 'abc', title: 'ABC\u2011анализ', ...nav, ctx: 'abc' },
+    clickable('abc', card({ key: 'abc', title: 'ABC\u2011анализ', badge: true, ...nav, ctx: 'abc' },
       h(React.Fragment, null, h(Seg, { items: ['По прибыли', 'По выручке'], value: abcTab, onChange: setAbcTab }), h(AbcBody, { tab: abcTab })))),
 
-    h('div', { key: 'rating-wrap', style: { position: 'relative' } }, clickable('rating', card({ key: 'rate', title: 'Рейтинг товаров', ...nav, ctx: 'rating' },
+    h('div', { key: 'rating-wrap', style: { position: 'relative' } }, clickable('rating', card({ key: 'rate', title: 'Рейтинг товаров', badge: true, ...nav, ctx: 'rating' },
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 20 } },
         h(Seg, { items: ['По прибыли', 'По выручке'], value: ratingTab, onChange: setRatingTab }),
         h('div', null, h('div', { className: 'tui-ui-l-bold', style: { marginBottom: 8 } }, 'Продаются лучше'), (ratingTab === 0 ? PRODUCTS_BEST : PRODUCTS_BEST_REV).map((p, i) => h(ProductRow, { key: ratingTab + '-' + i, p }))),
@@ -334,6 +387,11 @@ export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }
   ].filter(Boolean);
 
   const aside = [
+    tokenExpired && h(T.CardLarge, { key: 'api-key', appearance: 'elevated', platform: 'desktop' },
+      /* Макет 7981:28436: предупреждение об устаревшем токене, без действий */
+      h(T.Cell, { size: 'l', title: 'Токен устарел — данные могут быть неточными',
+        avatar: STATUS_AVATAR('medium/alert', 'status-warning-pale', 'status-warning') })),
+    onboarding && h('div', { key: 'onboarding' }, h(Onboarding, { step: onboarding })),
     /* Инструменты MPSTATS: три пункта и кнопка «Посмотреть все» в обоих состояниях.
        Не подключено — пункты и кнопка ведут на лендинг, справа замок; подключено — пункты открывают сервис, справа стрелка ↗. */
     h(T.CardLarge, { key: 'tools', appearance: 'elevated', hover: '', platform: 'desktop', title: 'Инструменты MPSTATS',
@@ -344,7 +402,7 @@ export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }
           accessory: h('span', { className: 'proto-tool__end' }, h(T.Icon, { name: connected ? 'small-pragmatic/arrow-top-right' : 'small-pragmatic/lock', size: 16 })) })))),
     card({ key: 'csat', title: 'Как вам новая главная?', titleClassName: 'tui-heading-6' },
       h('div', { style: { display: 'flex', gap: 16 } }, [0, 1, 2].map(k => h(Smile, { key: k, kind: k }))))
-  ];
+  ].filter(Boolean);
 
   const filters = [
     h(T.Chip, { key: 'wb', size: 'm', shape: 'rounded', dropdown: true }, 'Wildberries'),
@@ -357,11 +415,9 @@ export function Home({ connected, open, toast, tipOpen, onTipClose, onAllTools }
       brand: 'business', size: 'l',
       products: [{ label: 'Селлер', active: true }, 'Кассы и эквайринг', 'Бухгалтерия', 'Интернет-эквайринг', { label: 'Все сервисы', dropdown: true }],
       sections: false, search: true, user: { name: 'Зеленоглазое такси' },
-      title: 'Тестовый магазин',
+      title: demo ? 'Тестовый магазин' : 'Cozy Home',
       header: { titleSuffix: h(T.Icon, { name: 'medium-pragmatic/chevron-down', size: 24 }),
-        accessory: connected
-          ? h(ConnectedBadge, { tipOpen, onTipClose })
-          : h(T.Badge, { appearance: 'neutral-pale', size: 'x-large', dot: true }, 'mpstats не подключен') }
+        accessory: h(SubscriptionBadge, { connected, tipOpen, onTipClose, onTariffs }) }
     }),
     h(StickyFilters, null, filters));
 

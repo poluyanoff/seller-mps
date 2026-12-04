@@ -1,13 +1,20 @@
 import * as esbuild from 'esbuild';
-import { mkdir, copyFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, writeFile, rm } from 'node:fs/promises';
+import { PAGES, pageHtml } from './pages.mjs';
 import { createServer, request } from 'node:http';
 import { installLibrary } from './library-install.mjs';
 import { checkLibrary } from './library-check.mjs';
 
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist');
-await copyFile('index.html', 'dist/index.html');
-const options = { entryPoints: ['screens/main.js'], bundle: true, outdir: 'dist', entryNames: 'app', format: 'esm', logLevel: 'info', loader: { '.png': 'dataurl' } };
+/* Корень — оглавление, дальше по папке на страницу: /old/, /main/, /tariffs/ */
+await copyFile('pages/index.html', 'dist/index.html');
+for (const name of PAGES) {
+  await mkdir(`dist/${name}`);
+  await writeFile(`dist/${name}/index.html`, await pageHtml(name));
+}
+const entryPoints = Object.fromEntries(PAGES.map(name => [`${name}/app`, `pages/${name}/main.js`]));
+const options = { entryPoints, bundle: true, outdir: 'dist', format: 'esm', logLevel: 'info', loader: { '.png': 'dataurl', '.svg': 'dataurl' } };
 if (process.argv.includes('--build')) {
   await esbuild.build({ ...options, minify: true });
 } else {
@@ -39,7 +46,7 @@ if (process.argv.includes('--build')) {
     finally { installing = false; }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  console.log(`\nПрототип: http://127.0.0.1:${server.address().port}\nИзмените screens/main.js и обновите страницу.\n`);
+  console.log(`\nПрототип: http://127.0.0.1:${server.address().port}\nСтраницы: /old/, /main/, /tariffs/. Правьте файлы в pages/ и обновите страницу.\n`);
   let checking = false;
   const check = async () => {
     if (checking) return;

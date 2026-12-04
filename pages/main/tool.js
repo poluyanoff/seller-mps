@@ -1,5 +1,5 @@
-import { React, T } from './runtime.js';
-import { TOOLS, TOOL_GROUPS } from './data.js';
+import { React, T } from '../shared/runtime.js';
+import { TOOLS, TOOL_GROUPS } from '../shared/data.js';
 
 const h = React.createElement;
 const TOOL_IDS = TOOL_GROUPS.flatMap(group => group.items);

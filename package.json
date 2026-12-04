@@ -1,5 +1,5 @@
 {
-  "name": "seller-prototype",
+  "name": "seller-mps",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,10 +10,11 @@
   },
   "dependencies": {
     "dialkit": "^2.1.0",
-    "motion": "^14.9.1",
+    "motion": "^14.14.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "taiga-ui-proprietary": "file:vendor/taiga-ui-proprietary-2.60.3.tgz"
+    "taiga-ui-proprietary": "file:vendor/taiga-ui-proprietary-2.60.3.tgz",
+    "taiga-ui-v3": "file:vendor/taiga-ui-proprietary-3.21.1.tgz"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

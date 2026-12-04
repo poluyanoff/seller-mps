@@ -1,6 +1,6 @@
-import { React, T } from './runtime.js';
-import { TOOLS, TOOL_GROUPS, AUTOMATION, CONTEXT } from './data.js';
-import hero from '../assets/hero.png';
+import { React, T } from '../shared/runtime.js';
+import { TOOLS, TOOL_GROUPS, AUTOMATION, CONTEXT } from '../shared/data.js';
+import hero from '../../assets/hero.png';
 
 const h = React.createElement;
 

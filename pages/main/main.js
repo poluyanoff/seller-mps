@@ -1,12 +1,11 @@
-import { React, T, createRoot } from './runtime.js';
+import { React, T, createRoot } from '../shared/runtime.js';
 import { DialRoot, useDialKitController } from 'dialkit';
 import 'dialkit/styles.css';
 import './proto.css';
-import { LegacySeller } from './legacy.js';
-import { Home } from './home.js';
+import { Home } from '../shared/home.js';
 import { Landing } from './landing.js';
 import { Tool } from './tool.js';
-import { AllTools } from './alltools.js';
+import { AllTools } from '../shared/alltools.js';
 import { Checkout, Success, checkoutLegal } from './checkout.js';
 
 const h = React.createElement;
@@ -18,31 +17,40 @@ const h = React.createElement;
    Экран воронки — запись в стеке: { name, ...параметры }. «Назад» снимает верхнюю запись,
    «Закрыть» закрывает диалог. Состояние connected живёт в памяти и сбрасывается перезагрузкой. */
 function App() {
-  /* Без persist: при каждой загрузке стартуем со старого Селлера */
-  const dial = useDialKitController('Настройки', { 'Режим Селлера': false }, {
-    id: 'seller-mode-tabs',
-    defaultCollapsed: true
-  });
-  const mode = dial.values;
-  const newSeller = !!mode['Режим Селлера'];
+  /* Одна плоская панель DialKit без аккордеонов. Недоступные при текущих значениях опции скрыты:
+     — «Режим»: демо / реальный магазин;
+     — «Магазин»: в демо — «Добавьте магазин» и «Подключаем магазин», в реальном — ошибка или «Магазин добавлен»;
+     — «Себестоимость» и «Токен устарел» — только когда магазин добавлен (реальный магазин);
+     — «Тариф подключен» — всегда; он же источник состояния «подключено» для всей главной. */
+  const MODES = [{ value: 'demo', label: 'Демо' }, { value: 'real', label: 'Реальный магазин' }];
+  const SHOP_DEMO = [{ value: 'add', label: 'Добавьте магазин' }, { value: 'connecting', label: 'Подключаем магазин' }];
+  const SHOP_REAL = [{ value: 'added', label: 'Магазин добавлен' }, { value: 'error', label: 'Ошибка добавления' }];
+  const COST = [{ value: 'cost', label: 'Добавьте себестоимость' }, { value: 'errorAll', label: 'Ошибка: все товары' }, { value: 'errorSome', label: 'Ошибка: часть товаров' }, { value: 'done', label: 'Добавлена' }];
+  const [cfg, setCfg] = React.useState({ real: false, shopOk: false });
+  const dial = useDialKitController('Настройки', {
+    'Режим': { type: 'select', options: MODES, default: 'demo' },
+    'Магазин': { type: 'select', options: cfg.real ? SHOP_REAL : SHOP_DEMO, default: cfg.real ? 'added' : 'add' },
+    ...(cfg.shopOk ? { 'Себестоимость': { type: 'select', options: COST, default: 'cost' }, 'Токен устарел': false } : {}),
+    'Тариф подключен': false
+  }, { id: 'seller-settings-v3', defaultCollapsed: false });
+  const settings = dial.values;
+  const demo = settings['Режим'] !== 'real';
+  const shopValues = (demo ? SHOP_DEMO : SHOP_REAL).map(o => o.value);
+  const shop = shopValues.includes(settings['Магазин']) ? settings['Магазин'] : shopValues[0];
+  const shopOk = !demo && shop === 'added';
+  /* Варианты опций зависят от режима и магазина: подтягиваем конфиг панели после смены */
+  React.useEffect(() => { if (cfg.real !== !demo || cfg.shopOk !== shopOk) setCfg({ real: !demo, shopOk }); }, [demo, shopOk, cfg.real, cfg.shopOk]);
+  const costStep = shopOk ? (COST.some(o => o.value === settings['Себестоимость']) ? settings['Себестоимость'] : 'cost') : null;
+  /* Шаг чеклиста «Начало работы»; null — блок скрыт (себестоимость добавлена) */
+  const onboarding = demo ? shop : shop === 'error' ? 'shopError' : costStep === 'done' ? null : costStep === 'cost' ? 'cost' : costStep === 'errorAll' ? 'costErrorAll' : 'costErrorSome';
+  const tokenExpired = shopOk && settings['Токен устарел'] === true;
+  const connected = settings['Тариф подключен'] === true;
   const [stack, setStack] = React.useState([]);
   const [session, setSession] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
-  const [connected, setConnected] = React.useState(false);
   /* Тултип у бейджа «mpstats подключен»: показывается после закрытия результирующего экрана */
   const [tipOpen, setTipOpen] = React.useState(false);
   const justConnected = React.useRef(false);
-  /* Переключение «Старый ↔ Новый»: статус подключения не переносим, всегда стартуем с «не подключено» */
-  const prevMode = React.useRef(newSeller);
-  React.useEffect(() => {
-    if (prevMode.current === newSeller) return;
-    prevMode.current = newSeller;
-    setConnected(false);
-    setTipOpen(false);
-    justConnected.current = false;
-    setStack([]);
-    setBusy(false);
-  }, [newSeller]);
   const direction = React.useRef('forward');
   const lastTop = React.useRef(null);
 
@@ -68,12 +76,12 @@ function App() {
   const close = () => {
     scrolls.current = []; setStack([]); setBusy(false);
     /* Закрыли результирующий экран нового Селлера — показываем тултип у бейджа */
-    if (justConnected.current) { justConnected.current = false; if (newSeller) setTipOpen(true); }
+    if (justConnected.current) { justConnected.current = false; setTipOpen(true); }
   };
   const open = ctx => { scrolls.current = []; setSession(n => n + 1); direction.current = 'forward'; setStack([{ name: 'landing', ctx: typeof ctx === 'string' ? ctx : undefined }]); };
   const connect = () => {
     setBusy(true);
-    setTimeout(() => { setBusy(false); setConnected(true); justConnected.current = true; push({ name: 'success' }); }, 700);
+    setTimeout(() => { setBusy(false); dial.setValue('Тариф подключен', true); justConnected.current = true; push({ name: 'success' }); }, 700);
   };
 
   React.useLayoutEffect(() => {
@@ -91,7 +99,7 @@ function App() {
   let body = null;
   let extra = {};
   if (shown && shown.name === 'landing') {
-    body = h(Landing, { variant: newSeller ? 'new' : 'legacy', ctx: shown.ctx, onOpenTool: id => push({ name: 'tool', id }), onConnect: () => push({ name: 'checkout' }) });
+    body = h(Landing, { variant: 'new', ctx: shown.ctx, onOpenTool: id => push({ name: 'tool', id }), onConnect: () => push({ name: 'checkout' }) });
   } else if (shown && shown.name === 'alltools') {
     body = h(AllTools);
     extra = { closePosition: 'right' };
@@ -99,44 +107,28 @@ function App() {
     body = h(Tool, { id: shown.id, onDone: back });
     extra = { onBack: back };
   } else if (shown && shown.name === 'checkout') {
-    const legacyFlow = !newSeller;
-    const cta = legacyFlow ? 'Запланировать переход' : 'Подключить';
-    body = h(Checkout, { variant: legacyFlow ? 'legacy' : 'new' });
+    const cta = 'Подключить';
+    body = h(Checkout, { variant: 'new' });
     extra = { onBack: back, actions: [{ label: cta, onClick: connect, loading: busy }], legalPosition: 'right', legal: checkoutLegal(cta) };
   } else if (shown && shown.name === 'success') {
     const toTop = () => { window.scrollTo(0, 0); document.scrollingElement && (document.scrollingElement.scrollTop = 0); };
-    body = h(Success, { variant: newSeller ? 'new' : 'legacy', onHome: shown.fromNotif
-      ? () => { direction.current = 'forward'; setStack([{ name: 'fork' }]); }
-      : () => { close(); toTop(); } });
-  } else if (shown && shown.name === 'fork') {
-    /* Развилка после просмотра условий перехода из серого нотифа: оба пути ведут в начало сценария */
-    const restart = toNew => {
-      scrolls.current = []; setStack([]); setBusy(false);
-      if (toNew) dial.setValue('Режим Селлера', true);
-      else setConnected(false);
-      window.scrollTo(0, 0);
-    };
-    body = h('div', { style: { minHeight: 'calc(100vh - 200px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 12 } },
-      h(T.Button, { size: 'l', appearance: 'secondary', onClick: () => restart(false) }, 'Посмотреть подключение в старом Селлере ещё раз'),
-      h(T.Button, { size: 'l', onClick: () => restart(true) }, 'К подключению в новом Селлере'));
+    body = h(Success, { variant: 'new', onHome: () => { close(); toTop(); } });
   }
 
   return h(React.Fragment, null,
-    newSeller
-      ? h(Home, { connected, open, tipOpen, onTipClose: () => setTipOpen(false), onAllTools: () => { setSession(n => n + 1); direction.current = 'forward'; setStack([{ name: 'alltools' }]); } })
-      : h(LegacySeller, { onDetails: () => open(), onScheduled: () => { setSession(n => n + 1); direction.current = 'forward'; setStack([{ name: 'success', fromNotif: true }]); }, scheduled: connected }),
+    h(Home, { demo, tokenExpired, onboarding, connected, onTariffs: () => { window.location.href = '../tariffs/'; }, open, tipOpen, onTipClose: () => setTipOpen(false), onAllTools: () => { setSession(n => n + 1); direction.current = 'forward'; setStack([{ name: 'alltools' }]); } }),
     shown && h(T.Dialog, Object.assign({
       key: session, open: stack.length > 0, fullscreen: true, closePosition: 'right', dismissible: false,
       className: `proto-funnel${shown && shown.name === 'tool' ? ' proto-funnel--tool' : ''}${shown && shown.name === 'alltools' ? ' proto-funnel--alltools' : ''}`, onClose: close,
       step: shown.name + (shown.id || ''), stepDirection: direction.current
     }, extra), body),
-    h(DialRoot, { position: 'bottom-right', theme: 'dark', defaultOpen: false, productionEnabled: true, versions: 'menu' }));
+    h(DialRoot, { position: 'bottom-right', theme: 'dark', defaultOpen: true, productionEnabled: true }));
 }
 
 /* Вход по паролю: после верного ввода на 15 минут запоминаем время в localStorage и пароль не спрашиваем.
    Это защита от случайного просмотра, а не настоящая авторизация: пароль лежит в коде страницы. */
 const PASSWORD = '777';
-const PASS_KEY = 'seller-proto-unlocked-at';
+const PASS_KEY = 'seller-proto-unlocked-at';  /* общий ключ: пароль, введённый на одной странице, действует на обеих */
 const PASS_TTL = 15 * 60 * 1000;
 const isUnlocked = () => {
   try { return Date.now() - Number(localStorage.getItem(PASS_KEY)) < PASS_TTL; } catch (e) { return false; }

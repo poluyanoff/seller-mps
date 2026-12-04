@@ -1,25 +1,25 @@
-import p1 from '../assets/p1.png';
-import p2 from '../assets/p2.png';
-import p3 from '../assets/p3.png';
-import p4 from '../assets/p4.png';
-import p5 from '../assets/p5.png';
-import p6 from '../assets/p6.png';
-import p7 from '../assets/p7.png';
-import p8 from '../assets/p8.png';
-import p9 from '../assets/p9.png';
-import p10 from '../assets/p10.png';
-import p11 from '../assets/p11.png';
-import p12 from '../assets/p12.png';
-import aiContent from '../assets/ai-content.png';
-import cardEditor from '../assets/card-editor.png';
-import prod1 from '../assets/home/prod1.png';
-import prod2 from '../assets/home/prod2.png';
-import prod3 from '../assets/home/prod3.png';
-import prod4 from '../assets/home/prod4.png';
-import prod5 from '../assets/home/prod5.png';
-import prod6 from '../assets/home/prod6.png';
+import p1 from '../../assets/p1.png';
+import p2 from '../../assets/p2.png';
+import p3 from '../../assets/p3.png';
+import p4 from '../../assets/p4.png';
+import p5 from '../../assets/p5.png';
+import p6 from '../../assets/p6.png';
+import p7 from '../../assets/p7.png';
+import p8 from '../../assets/p8.png';
+import p9 from '../../assets/p9.png';
+import p10 from '../../assets/p10.png';
+import p11 from '../../assets/p11.png';
+import p12 from '../../assets/p12.png';
+import aiContent from '../../assets/ai-content.png';
+import cardEditor from '../../assets/card-editor.png';
+import prod1 from '../../assets/home/prod1.png';
+import prod2 from '../../assets/home/prod2.png';
+import prod3 from '../../assets/home/prod3.png';
+import prod4 from '../../assets/home/prod4.png';
+import prod5 from '../../assets/home/prod5.png';
+import prod6 from '../../assets/home/prod6.png';
 
-export { default as HERO } from '../assets/hero.png';
+export { default as HERO } from '../../assets/hero.png';
 
 /* Инструменты MPSTATS: плитки лендинга и их карточки-описания.
    Плитка и экран инструмента используют одну 3D-картинку. */
