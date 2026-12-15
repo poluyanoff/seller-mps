@@ -65,6 +65,14 @@ const OFFER_OPTIONS = [
   { value: 'half', label: '50%' },
 ];
 const HALF_DISCOUNT = 50;
+const HALF_TEXT = `−${HALF_DISCOUNT}% на первую покупку`;
+const IU_TEXT = `−${IU_DISCOUNT}% клиентам Т-Бизнеса`;
+// Тексты тултипов бейджей в комбо — те же названия скидок, но без процента
+const HALF_TIP = 'Скидка на первую покупку';
+const IU_TIP = 'Скидка клиентам Т-Бизнеса';
+// Бейджи скидок на карточке: зелёный — оффер 50% и триал, оранжевый — ИУ (макет 10766:92765)
+const GREEN_BADGE = { appearance: 'accent-2', size: 'medium', background: 'var(--tui-status-positive)', color: 'var(--tui-text-primary-on-accent-2)' };
+const ORANGE_BADGE = { appearance: 'accent-2', size: 'medium', background: 'var(--tui-chart-categorical-09)', color: 'var(--tui-text-primary-on-accent-2)' };
 
 // Сегментед для вида оффера внутри панели DialKit. У DialKit сегментед есть только у тумблеров,
 // а у списка вариантов — выпадашка (её прячет CSS в index.html), поэтому рисуем свой на его классах.
@@ -132,20 +140,6 @@ function priceFor(plan, period, iu, offer) {
   };
 }
 
-// Подпись под ценой. С оффером 50% (макет 10497:100650) две строки без «всего» и «далее»:
-// «N ₽ за первые 3 месяца» (+ бейдж «−50%») и «N ₽ за каждые следующие 3 месяца».
-// Без оффера — «Всего N ₽ за 3 месяца».
-function caption(price, period, offer) {
-  const { months } = period;
-  if (offer === 'half') {
-    if (months === 1) return [`${money(price.firstTotal)} за первый месяц`, `${money(price.total)} за каждый следующий месяц`];
-    const word = monthsLabel(months);
-    return [`${money(price.firstTotal)} за первые ${months} ${word}`, `${money(price.total)} за каждые следующие ${months} ${word}`];
-  }
-  if (months > 1) return `Всего ${money(price.total)} за ${months} ${monthsLabel(months)}`;
-  return null;
-}
-
 function Benefit({ text, rest, hint, off }) {
   return h('div', {
     style: {
@@ -174,14 +168,20 @@ function Benefit({ text, rest, hint, off }) {
       h(T.ButtonTooltip, { content: hint, size: 's' })));
 }
 
-function PlanCard({ plan, period, iu, offer, highlight }) {
+function PlanCard({ plan, period, iu, offer, rko, highlight }) {
   const price = priceFor(plan, period, iu, offer);
   // Триал — только «Базовый» на 1 месяце; −50% на первую покупку — любой тариф и любой период
   const trialApplies = offer === 'trial' && plan.offerAvailable && period.months === 1;
-  const badge = trialApplies ? '14 дней бесплатно' : null;
-  const text = caption(price, period, offer === 'half' ? 'half' : 'off');
+  const badge = trialApplies ? '14 дней бесплатно от Т-Банка' : null;
+  const half = offer === 'half';
+  const { months } = period;
+  // С оффером 50% крупная цена — сумма за первый отрезок периода (а не за месяц), зачёркнута сумма за период до скидок 50% и ИУ
+  const bigPrice = half ? price.firstTotal : price.withIu;
+  const bigLabel = half ? (months === 1 ? 'за первый месяц' : `за первые ${months} ${monthsLabel(months)}`) : 'в месяц';
+  const strikePrice = half ? price.monthly * months : price.monthly;
+  const caption = !half && months > 1 ? `Всего ${money(price.total)} за ${months} ${monthsLabel(months)}` : null;
   // Экономия: цена тарифа за период без скидок минус то, что платим за первый отрезок (с оффером 50% — уже со скидкой 50%)
-  const saving = plan.base * period.months - (offer === 'half' ? price.firstTotal : price.total);
+  const saving = plan.base * months - (half ? price.firstTotal : price.total);
 
   return h('div', {
     style: {
@@ -200,30 +200,21 @@ function PlanCard({ plan, period, iu, offer, highlight }) {
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4, width: '100%' } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
           h('div', { className: 'tui-ui-l-bold', style: { color: 'var(--tui-text-primary)' } }, plan.title),
-          badge && h(T.Badge, { appearance: 'accent-2', size: 'medium', background: 'var(--tui-status-positive)', color: 'var(--tui-text-primary-on-accent-2)' }, badge)),
+          badge && h(T.Badge, { appearance: 'accent-2', size: 'medium' }, badge)),
         h('div', { className: 'tui-body-m', style: { color: 'var(--tui-text-secondary)' } }, plan.subtitle)),
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, width: '100%' } },
-       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 0, width: '100%' } },
-        iu && h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6, whiteSpace: 'nowrap' } },
-          h('span', {
-            className: 'tui-body-m',
-            style: { color: 'var(--tui-text-primary)', textDecoration: 'line-through' },
-          }, money(price.monthly)),
-          h('span', {
-            className: 'tui-body-m',
-            style: { color: 'var(--tui-text-positive)' },
-          }, `−${IU_DISCOUNT}% для клиентов Т-Бизнеса`)),
-        h('div', { style: { display: 'flex', gap: 4, alignItems: 'baseline', whiteSpace: 'nowrap' } },
-          h('span', { className: 'tui-heading-3', style: { color: 'var(--tui-text-primary)' } }, money(price.withIu)),
-          h('span', { className: 'tui-body-m', style: { color: 'var(--tui-text-secondary)' } }, 'в месяц'))),
-        text && h('div', {
-          className: 'tui-body-m',
-          style: { color: 'var(--tui-text-secondary)' },
-        }, Array.isArray(text)
-          ? h(React.Fragment, null,
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } }, text[0], h(T.Badge, { appearance: 'accent-2', size: 'medium', background: 'var(--tui-status-positive)', color: 'var(--tui-text-primary-on-accent-2)' }, '−50%')),
-            h('div', null, text[1]))
-          : text),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 0, width: '100%' } },
+          (half || iu) && h('div', { className: 'tui-body-m', style: { display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' } },
+            h('span', { style: { color: 'var(--tui-text-primary)', textDecoration: 'line-through' } }, money(strikePrice)),
+            half && iu
+              ? h('span', { style: { display: 'inline-flex', gap: 4 } },
+                h(T.TooltipHost, { content: HALF_TIP }, h(T.Badge, GREEN_BADGE, `−${HALF_DISCOUNT}%`)),
+                h(T.TooltipHost, { content: IU_TIP }, h(T.Badge, ORANGE_BADGE, `−${IU_DISCOUNT}%`)))
+              : h('span', { style: { color: half ? 'var(--tui-text-positive)' : 'var(--tui-text-warning)' } }, half ? HALF_TEXT : IU_TEXT)),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', columnGap: 4, alignItems: 'baseline' } },
+            h('span', { className: 'tui-heading-3', style: { color: 'var(--tui-text-primary)', whiteSpace: 'nowrap' } }, money(bigPrice)),
+            h('span', { className: 'tui-body-m', style: { color: 'var(--tui-text-secondary)', whiteSpace: 'nowrap' } }, bigLabel))),
+        caption && h('div', { className: 'tui-body-m', style: { color: 'var(--tui-text-secondary)' } }, caption),
         saving > 0 && h('div', { style: { display: 'flex' } },
           h(T.Badge, { appearance: 'dark-text', size: 'medium' }, `Экономия ${money(saving)}`))),
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, width: '100%' } },
@@ -232,8 +223,8 @@ function PlanCard({ plan, period, iu, offer, highlight }) {
           size: 'm',
           style: { width: '100%' },
           onClick: () => {},
-        }, trialApplies && highlight ? 'Подключить бесплатно' : 'Подключить'),
-        h('div', { style: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 } },
+        }, 'Начать бесплатно'),
+        !rko && h('div', { style: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 } },
           h('span', { className: 'tui-ui-m', style: { color: 'var(--tui-text-primary)' } },
             'Нужен расчетный счет Т‑Бизнеса'),
           h(T.ButtonTooltip, {
@@ -250,17 +241,22 @@ function App() {
   const [periodIndex, setPeriodIndex] = React.useState(Number(params.get('p') || 0));
   const period = MONTHS[periodIndex];
   const offerParam = params.get('offer');
+  // «Есть РКО»: без расчётного счёта под кнопкой появляется подсказка про счёт, а ИУ −20% недоступно (переключатель скрыт)
+  const [rkoCfg, setRkoCfg] = React.useState(params.get('rko') !== '0');
   const dial = useDialKitController('Тарифы', {
     offer: {
       type: 'select',
       options: OFFER_OPTIONS,
       default: offerParam === 'half' ? 'half' : (offerParam === 'trial' || offerParam === '1' ? 'trial' : 'off'),
     },
-    'ИУ': params.get('iu') === '1',
+    ...(rkoCfg ? { 'ИУ': params.get('iu') === '1' } : {}),
+    'Есть РКО': params.get('rko') !== '0',
   });
   const controls = dial.values;
   const offer = controls.offer;
-  const iu = controls['ИУ'];
+  const rko = controls['Есть РКО'] !== false;
+  const iu = rko && controls['ИУ'] === true;
+  React.useEffect(() => { if (rko !== rkoCfg) setRkoCfg(rko); }, [rko, rkoCfg]);
 
   React.useEffect(() => {
     // Панель DialKit — служебный слой вне макета: не участвует в проверке ДС.
@@ -303,7 +299,7 @@ function App() {
                 ? h(React.Fragment, null,
                     item.label,
                     h('span', { style: { display: 'inline-flex', marginLeft: 8, transform: 'translateY(-1.5px)' } },
-                      h(T.Badge, { appearance: 'accent-2', size: 'medium', background: 'var(--tui-status-positive)', color: 'var(--tui-text-primary-on-accent-2)' }, `−${item.discount}%`)))
+                      h(T.Badge, { appearance: 'light-text', size: 'medium' }, `−${item.discount}%`)))
                 : item.label,
             })),
             activeIndex: periodIndex,
@@ -317,6 +313,7 @@ function App() {
             period,
             iu,
             offer,
+            rko,
             highlight: period.months === 1 && plan.title === 'Базовый',
           }))),
         h('div', { style: { display: 'flex', justifyContent: 'center', width: '100%' } },
