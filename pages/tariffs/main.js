@@ -223,7 +223,7 @@ function PlanCard({ plan, period, iu, offer, rko, highlight }) {
           size: 'm',
           style: { width: '100%' },
           onClick: () => {},
-        }, 'Начать бесплатно'),
+        }, 'Подключить бесплатно на 5 дней'),
         !rko && h('div', { style: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 } },
           h('span', { className: 'tui-ui-m', style: { color: 'var(--tui-text-primary)' } },
             'Нужен расчетный счет Т‑Бизнеса'),
