@@ -171,8 +171,6 @@ function Benefit({ text, rest, hint, off }) {
 function PlanCard({ plan, period, iu, offer, rko, highlight }) {
   const price = priceFor(plan, period, iu, offer);
   // Триал — только «Базовый» на 1 месяце; −50% на первую покупку — любой тариф и любой период
-  const trialApplies = offer === 'trial' && plan.offerAvailable && period.months === 1;
-  const badge = trialApplies ? '14 дней бесплатно от Т-Банка' : null;
   const half = offer === 'half';
   const { months } = period;
   // С оффером 50% крупная цена — сумма за первый отрезок периода (а не за месяц), зачёркнута сумма за период до скидок 50% и ИУ
@@ -200,7 +198,7 @@ function PlanCard({ plan, period, iu, offer, rko, highlight }) {
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4, width: '100%' } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
           h('div', { className: 'tui-ui-l-bold', style: { color: 'var(--tui-text-primary)' } }, plan.title),
-          badge && h(T.Badge, { appearance: 'accent-2', size: 'medium' }, badge)),
+          ),
         h('div', { className: 'tui-body-m', style: { color: 'var(--tui-text-secondary)' } }, plan.subtitle)),
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, width: '100%' } },
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: 0, width: '100%' } },
@@ -223,7 +221,7 @@ function PlanCard({ plan, period, iu, offer, rko, highlight }) {
           size: 'm',
           style: { width: '100%' },
           onClick: () => {},
-        }, 'Подключить бесплатно на 5 дней'),
+        }, offer === 'trial' ? 'Подключить бесплатно на 14 дней' : 'Подключить бесплатно на 5 дней'),
         !rko && h('div', { style: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 } },
           h('span', { className: 'tui-ui-m', style: { color: 'var(--tui-text-primary)' } },
             'Нужен расчетный счет Т‑Бизнеса'),
